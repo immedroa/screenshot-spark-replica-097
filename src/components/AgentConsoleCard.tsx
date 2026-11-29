@@ -75,7 +75,7 @@ export function AgentConsoleCard({
   };
 
   return (
-    <section className="agent-console" aria-labelledby="console-title">
+    <section className="agent-console" aria-labelledby="console-title" data-tour="agent-console">
       <div className="console-accent" />
       <div className="console-heading">
         <div>
@@ -180,7 +180,11 @@ export function AgentConsoleCard({
                   FULL VERDICT LOCKED
                 </span>
                 <p>Risk flags, missing documents &amp; recommendations</p>
-                <Button className="unlock-button" onClick={() => handleUnlock("x402_direct")}>
+                <Button
+                  className="unlock-button"
+                  onClick={() => handleUnlock("x402_direct")}
+                  data-tour="unlock-btn"
+                >
                   {walletConnected
                     ? `Unlock Full Verdict — Pay ${X402_FEE_USDC} USDC (x402)`
                     : "Connect wallet to unlock"}
@@ -258,7 +262,7 @@ export function AgentConsoleCard({
               </div>
             </div>
 
-            <div className="proof-receipt" id="console-proof">
+            <div className="proof-receipt" id="console-proof" data-tour="proof-receipt">
               <div className="receipt-heading">
                 <div>
                   <span className="receipt-label">ON-CHAIN PROOF RECEIPT</span>

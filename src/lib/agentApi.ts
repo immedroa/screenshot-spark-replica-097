@@ -1,4 +1,4 @@
-import type { AuditPreview, AuditReport } from "@/lib/mockAgent";
+import type { ApplicantProfile, AuditPreview, AuditReport } from "@/lib/mockAgent";
 
 export interface X402PaymentChallenge {
   recipient: string;
@@ -55,6 +55,7 @@ export async function submitAnalyzeWithPayment(params: {
   walletAddress?: string | null;
   targetUrl?: string;
   preview?: AuditPreview;
+  applicantProfile?: ApplicantProfile;
 }): Promise<AuditReport> {
   const response = await fetch("/api/analyze", {
     method: "POST",

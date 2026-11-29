@@ -63,7 +63,12 @@ export function AuditInputCard({
             required
             aria-describedby={message ? "url-feedback" : undefined}
           />
-          <Button type="submit" disabled={isLoading} className="run-audit-button">
+          <Button
+            type="submit"
+            disabled={isLoading}
+            className="run-audit-button"
+            data-tour="scrape-btn"
+          >
             {isLoading ? (
               <LoaderCircle className="spin-icon" size={17} aria-hidden="true" />
             ) : (

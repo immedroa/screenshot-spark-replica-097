@@ -3,8 +3,10 @@ import { ArrowUpRight, BadgeCheck, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AgentConsoleCard, type ConsolePhase } from "@/components/AgentConsoleCard";
+import { ApplicantProfileModal } from "@/components/ApplicantProfileModal";
 import { AuditHistoryTable } from "@/components/AuditHistoryTable";
 import { AuditInputCard } from "@/components/AuditInputCard";
+import { InteractiveTour } from "@/components/InteractiveTour";
 import { Navbar } from "@/components/Navbar";
 import { useVeriGrantWallet } from "@/components/WalletProvider";
 import { Button } from "@/components/ui/button";
@@ -24,7 +26,9 @@ import {
 import {
   MOCK_HISTORY,
   SAMPLE_GRANT_URL,
+  getDefaultApplicantProfile,
   reportAsMarkdown,
+  type ApplicantProfile,
   type AuditPreview,
   type AuditReport,
 } from "@/lib/mockAgent";
@@ -60,6 +64,31 @@ function Index() {
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [applicantProfile, setApplicantProfile] = useState<ApplicantProfile>(() =>
+    getDefaultApplicantProfile(SAMPLE_GRANT_URL),
+  );
+  const [dossierOpen, setDossierOpen] = useState(false);
+  const [pendingProvider, setPendingProvider] = useState<"x402_direct" | "pollar">("x402_direct");
+
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem("verigrant_tour_seen_v1")) {
+        setTourOpen(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const closeTour = () => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem("verigrant_tour_seen_v1", "1");
+    } catch {
+      // Ignore storage access errors
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -88,8 +117,10 @@ function Index() {
     setReport(null);
     setPreview(null);
     setPhase("scraping");
+    const trimmedUrl = targetUrl.trim();
+    setApplicantProfile(getDefaultApplicantProfile(trimmedUrl));
     try {
-      const result = await scrapeOpportunity(targetUrl.trim(), wallet.address);
+      const result = await scrapeOpportunity(trimmedUrl, wallet.address);
       setPreview(result.preview);
       setPhase("preview");
     } catch (error) {
@@ -98,13 +129,22 @@ function Index() {
     }
   };
 
-  const unlockReport = async (preferredProvider: "x402_direct" | "pollar" = "x402_direct") => {
+  const handleUnlockClick = (preferredProvider: "x402_direct" | "pollar" = "x402_direct") => {
     if (!preview) return;
     if (preferredProvider === "x402_direct" && !wallet.connected) {
       setWalletOpen(true);
       return;
     }
+    setPendingProvider(preferredProvider);
+    setDossierOpen(true);
+  };
 
+  const executeUnlockReport = async (
+    preferredProvider: "x402_direct" | "pollar",
+    profile: ApplicantProfile,
+  ) => {
+    if (!preview) return;
+    setDossierOpen(false);
     setMessage(null);
     setPhase("paying");
     try {
@@ -127,7 +167,7 @@ function Index() {
         provider = paymentResult.provider;
       }
 
-      // 3. Submit payment signature to /api/analyze for on-chain verification + AI audit + Memo proof
+      // 3. Submit payment signature + applicant dossier to /api/analyze
       setPhase("auditing");
       const nextReport = await submitAnalyzeWithPayment({
         auditId: preview.id,
@@ -136,6 +176,7 @@ function Index() {
         walletAddress: wallet.address,
         targetUrl: preview.targetUrl,
         preview,
+        applicantProfile: profile,
       });
 
       setReport(nextReport);
@@ -183,6 +224,7 @@ function Index() {
           setWalletError(null);
           setWalletOpen(true);
         }}
+        onStartTour={() => setTourOpen(true)}
       />
 
       <main className="page-content">
@@ -206,7 +248,7 @@ function Index() {
             preview={preview}
             report={report}
             walletConnected={wallet.connected}
-            onUnlock={unlockReport}
+            onUnlock={handleUnlockClick}
             onOpenWallet={() => {
               setWalletError(null);
               setWalletOpen(true);
@@ -425,6 +467,22 @@ function Index() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <ApplicantProfileModal
+        open={dossierOpen}
+        provider={pendingProvider}
+        profile={applicantProfile}
+        onChange={setApplicantProfile}
+        onClose={() => setDossierOpen(false)}
+        onConfirm={() => void executeUnlockReport(pendingProvider, applicantProfile)}
+      />
+
+      <InteractiveTour
+        open={tourOpen}
+        phase={phase}
+        walletConnected={wallet.connected}
+        onClose={closeTour}
+      />
     </div>
   );
 }

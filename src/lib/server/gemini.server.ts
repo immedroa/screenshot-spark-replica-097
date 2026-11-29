@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 
-import type { AuditFlag } from "@/lib/mockAgent";
+import type { ApplicantProfile, AuditFlag } from "@/lib/mockAgent";
 
 export interface PreviewMetadata {
   program_title: string;
@@ -69,33 +69,69 @@ function fallbackPreview(url: string, markdown: string, title?: string): Preview
   };
 }
 
-function fallbackAudit(markdown: string): ComplianceAuditOutput {
+function fallbackAudit(
+  markdown: string,
+  applicantProfile?: ApplicantProfile | null,
+): ComplianceAuditOutput {
   const isArequipa = markdown.includes("Arequipa") || markdown.includes("ProInnóvate");
-  const score = isArequipa ? 92 : 84;
+  const company = applicantProfile?.companyName?.trim() || "Applicant company";
+  const region = applicantProfile?.region?.trim() || "";
+  const docs = applicantProfile?.documents ?? [];
+  const regionalMismatch =
+    isArequipa && region.length > 0 && !region.toLowerCase().includes("arequipa");
+
+  let score = isArequipa ? 92 : 85;
+  if (regionalMismatch) score -= 24;
+  if (docs.length === 0) score -= 12;
+  score = Math.max(35, Math.min(98, score));
+
+  const red_flags: AuditFlag[] = [];
+  if (regionalMismatch) {
+    red_flags.push({
+      title: `Regional domicile mismatch (${region} vs. Arequipa)`,
+      detail: `${company} lists fiscal address in "${region}", whereas the call requires registration and fiscal domicile in Arequipa.`,
+      severity: "high",
+    });
+  } else {
+    red_flags.push({
+      title: `Verify incorporation & tax standing for ${company}`,
+      detail: `Confirm active RUC and ${applicantProfile?.yearsOperating || "continuous operating"} records match the portal submission date.`,
+      severity: "high",
+    });
+  }
+
+  red_flags.push({
+    title:
+      docs.length > 0
+        ? `Cross-check ${docs[0]?.name} against rubric`
+        : "No supporting technical dossier attached",
+    detail:
+      docs.length > 0
+        ? `Submitted dossier (${docs.map((d) => d.name).join(", ")}) must align milestones and budget caps with official bases.`
+        : "Upload pitch deck, financial ratios, and technical evidence before submission.",
+    severity: "review",
+  });
+
+  const missing_docs = [
+    "Current tax registration certificate (Ficha RUC activo y habido)",
+    "Company registry record / vigencia de poderes",
+    ...(docs.some((d) => d.fileType === "XLSX")
+      ? ["Signed budget & co-financing affidavit"]
+      : ["Financial ratios & disaggregated budget spreadsheet (.xlsx)"]),
+  ];
+
   return {
     score,
-    fit_label: score >= 90 ? "High competitive fit" : "Promising · review required",
-    red_flags: [
-      {
-        title: "Regional / jurisdictional incorporation check",
-        detail:
-          "Ensure fiscal address, tax registration, and legal entity status match the exact jurisdictional requirements in the call.",
-        severity: "high",
-      },
-      {
-        title: "Technical evidence & baseline readiness",
-        detail:
-          "Proposals lacking verifiable prototype, pilot, or prior performance evidence are commonly disqualified during technical screening.",
-        severity: "review",
-      },
-    ],
-    missing_docs: [
-      "Current tax registration certificate showing active and valid status",
-      "Company registry record / incorporation and legal representative powers",
-      "Technical specification matrix or prototype validation evidence",
-    ],
+    fit_label:
+      score >= 88
+        ? "High competitive fit"
+        : score >= 70
+          ? "Promising · review required"
+          : "High compliance risk",
+    red_flags,
+    missing_docs,
     recommendations: [
-      "Map each work package directly to the evaluation rubric and stated priority areas.",
+      `Tailor ${company}'s work packages (${applicantProfile?.projectStage || "project scope"}) directly to the evaluation rubric.`,
       "Separate eligible capital/development costs from routine operating expenses.",
       "Assemble legal, tax, and technical evidence 72 hours before the portal closes.",
     ],
@@ -163,18 +199,38 @@ export async function runComplianceAudit(
   url: string,
   markdown: string,
   preview?: Partial<PreviewMetadata> | null,
+  applicantProfile?: ApplicantProfile | null,
 ): Promise<ComplianceAuditOutput> {
   const ai = getGeminiClient();
   if (!ai) {
-    return fallbackAudit(markdown);
+    return fallbackAudit(markdown, applicantProfile);
   }
+
+  const applicantSection = applicantProfile
+    ? `
+Applicant Dossier:
+- Company / Founder: ${applicantProfile.companyName}
+- Region / Fiscal Address: ${applicantProfile.region}
+- Operating History & Tax Status: ${applicantProfile.yearsOperating}
+- Project / Prototype Stage: ${applicantProfile.projectStage}
+- Submitted Supporting Documents: ${
+        applicantProfile.documents.length > 0
+          ? applicantProfile.documents.map((d) => `${d.name} (${d.fileType}, ${d.category})`).join("; ")
+          : "None uploaded yet"
+      }
+`
+    : "";
 
   try {
     const prompt = `You are VeriGrant x402, an Autonomous Compliance & Risk Auditing Agent for public grants and procurement tenders.
-Analyze the following opportunity and produce a rigorous technical compliance verdict.
+Evaluate how well the applicant matches the following opportunity and produce a rigorous, personalized technical compliance verdict.
 
 URL: ${url}
 Program: ${preview?.program_title ?? "Unknown"}
+${applicantSection}
+Instructions:
+- Score the applicant (0-100) honestly based on geographic/regional match, operating history, prototype/project stage, and the supporting documents already provided vs. what the call requires.
+- Reference the applicant's company name and submitted documents where relevant, and only list documents in "missing_docs" that are NOT already covered by the submitted files.
 
 Return ONLY valid JSON matching this exact schema:
 {
@@ -221,5 +277,5 @@ ${markdown.slice(0, 20000)}`;
     console.warn("[Gemini] Compliance audit failed, using fallback:", err instanceof Error ? err.message : err);
   }
 
-  return fallbackAudit(markdown);
+  return fallbackAudit(markdown, applicantProfile);
 }

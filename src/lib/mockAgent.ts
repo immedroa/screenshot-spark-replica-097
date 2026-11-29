@@ -22,6 +22,76 @@ export interface AuditFlag {
   severity: "high" | "review";
 }
 
+export interface UploadedDocument {
+  id: string;
+  name: string;
+  fileType: "PDF" | "PPTX" | "XLSX";
+  category: string;
+  sizeLabel: string;
+}
+
+export interface ApplicantProfile {
+  companyName: string;
+  region: string;
+  yearsOperating: string;
+  projectStage: string;
+  documents: UploadedDocument[];
+}
+
+export function getDefaultApplicantProfile(targetUrl: string): ApplicantProfile {
+  const isRfp =
+    targetUrl.includes("procurement.example.org") ||
+    targetUrl.toLowerCase().includes("machinery");
+
+  if (isRfp) {
+    return {
+      companyName: "Maquinaria Industrial del Sur S.A.",
+      region: "Lima, Perú",
+      yearsOperating: "6 años · RUC activo · ISO 9001",
+      projectStage: "Suministro y puesta en marcha llave en mano",
+      documents: [
+        {
+          id: "doc-rfp-1",
+          name: "Metodologia_de_Ejecucion_Comisionamiento.pdf",
+          fileType: "PDF",
+          category: "Execution Methodology",
+          sizeLabel: "1.8 MB",
+        },
+        {
+          id: "doc-rfp-2",
+          name: "Ratios_Operativos_y_Matriz_Tecnica.xlsx",
+          fileType: "XLSX",
+          category: "Financial & Technical Ratios",
+          sizeLabel: "520 KB",
+        },
+      ],
+    };
+  }
+
+  return {
+    companyName: "Andes AgroTech S.A.C.",
+    region: "Arequipa, Perú",
+    yearsOperating: "2.5 años · RUC activo y habido",
+    projectStage: "Prototipo validado (TRL 5)",
+    documents: [
+      {
+        id: "doc-grant-1",
+        name: "Pitch_Deck_AndesAgroTech_2026.pptx",
+        fileType: "PPTX",
+        category: "Pitch Deck",
+        sizeLabel: "2.4 MB",
+      },
+      {
+        id: "doc-grant-2",
+        name: "Ratios_Financieros_Segmentacion_Mercado.xlsx",
+        fileType: "XLSX",
+        category: "Ratios & Market Segmentation",
+        sizeLabel: "410 KB",
+      },
+    ],
+  };
+}
+
 export interface PaymentReceipt {
   fee: string;
   txHash: string;

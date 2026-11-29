@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ShieldCheck } from "lucide-react";
+import { ArrowDownToLine, PlayCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -9,6 +9,7 @@ interface NavbarProps {
   usdcBalance?: number;
   onLoadSample: () => void;
   onOpenWallet: () => void;
+  onStartTour: () => void;
 }
 
 function truncateAddress(address: string) {
@@ -30,13 +31,18 @@ export function Navbar({
   usdcBalance = 0,
   onLoadSample,
   onOpenWallet,
+  onStartTour,
 }: NavbarProps) {
   return (
     <header className="site-header">
       <div className="nav-bar">
         <a className="brand-lockup" href="#top" aria-label="VeriGrant x402 home">
           <span className="brand-mark" aria-hidden="true">
-            <ShieldCheck size={19} strokeWidth={2.2} />
+            <img
+              src="/verigrant-icon.jpg"
+              alt="VeriGrant"
+              className="h-full w-full rounded-full object-cover"
+            />
           </span>
           <span className="brand-name">VeriGrant</span>
           <span className="brand-protocol">x402</span>
@@ -51,11 +57,15 @@ export function Navbar({
         </nav>
 
         <div className="nav-actions">
-          <Button variant="outline" className="nav-sample" onClick={onLoadSample}>
+          <Button variant="outline" className="nav-sample nav-tour" onClick={onStartTour}>
+            <PlayCircle size={15} strokeWidth={2.4} aria-hidden="true" />
+            <span>Demo tour</span>
+          </Button>
+          <Button variant="outline" className="nav-sample hidden md:inline-flex" onClick={onLoadSample}>
             <ArrowDownToLine size={15} aria-hidden="true" />
             <span>Load sample URL</span>
           </Button>
-          <Button className="nav-wallet" onClick={onOpenWallet}>
+          <Button className="nav-wallet" onClick={onOpenWallet} data-tour="wallet-btn">
             {walletConnected && walletAddress ? (
               <>
                 <span>{truncateAddress(walletAddress)}</span>

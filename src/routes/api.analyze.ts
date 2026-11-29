@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import type { ApplicantProfile } from "@/lib/mockAgent";
+
 const REQUIRED_USDC = 0.1;
 
 interface AnalyzeRequestBody {
@@ -16,6 +18,7 @@ interface AnalyzeRequestBody {
     deadline?: string;
     eligibility?: string[];
   };
+  applicantProfile?: ApplicantProfile;
 }
 
 async function sha256Hex(payload: string): Promise<string> {
@@ -155,16 +158,22 @@ export const Route = createFileRoute("/api/analyze")({
             scrapedMarkdown = fallbackScrape.markdown;
           }
 
-          // 3. Run Autonomous Compliance & Risk Agent
-          const verdict = await runComplianceAudit(targetUrl, scrapedMarkdown, {
-            program_title: programTitle,
-          });
+          // 3. Run Autonomous Compliance & Risk Agent tailored to applicant dossier
+          const verdict = await runComplianceAudit(
+            targetUrl,
+            scrapedMarkdown,
+            { program_title: programTitle },
+            body.applicantProfile,
+          );
 
           // 4. Compute SHA-256 hash of generated JSON report
           const reportPayload = {
             auditId,
             targetUrl,
             program: programTitle,
+            applicantCompany: body.applicantProfile?.companyName ?? null,
+            applicantRegion: body.applicantProfile?.region ?? null,
+            submittedDocs: body.applicantProfile?.documents?.map((d) => d.name) ?? [],
             score: verdict.score,
             fit_label: verdict.fit_label,
             red_flags: verdict.red_flags,

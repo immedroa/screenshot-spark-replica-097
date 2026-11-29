@@ -19,7 +19,12 @@ function sourceHost(url: string) {
 
 export function AuditHistoryTable({ reports, selectedId, onSelect }: AuditHistoryTableProps) {
   return (
-    <section className="history-section dot-surface" id="audit-history" aria-labelledby="history-title">
+    <section
+      className="history-section dot-surface"
+      id="audit-history"
+      aria-labelledby="history-title"
+      data-tour="audit-history"
+    >
       <div className="history-heading">
         <div>
           <p className="section-eyebrow">PUBLIC AUDIT LEDGER</p>
