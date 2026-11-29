@@ -5,18 +5,13 @@ export const Route = createFileRoute("/api/audits")({
     handlers: {
       GET: async () => {
         try {
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { listVerifiedAudits } = await import("@/lib/server/supabaseRest.server");
 
-          const { data, error } = await supabaseAdmin
-            .from("audits")
-            .select("*")
-            .eq("status", "verified")
-            .order("created_at", { ascending: false })
-            .limit(10);
+          const { data, error } = await listVerifiedAudits(10);
 
           if (error) {
-            console.warn("[/api/audits] Supabase query warning:", error.message);
-            return Response.json({ audits: [], warning: error.message });
+            console.warn("[/api/audits] Supabase query warning:", error);
+            return Response.json({ audits: [], warning: error });
           }
 
           const audits = (data ?? []).map((row) => {

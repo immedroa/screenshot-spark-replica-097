@@ -37,11 +37,11 @@ export const Route = createFileRoute("/api/scrape")({
             );
           }
 
-          const [{ scrapeUrlToMarkdown }, { extractPreviewMetadata }, { supabaseAdmin }] =
+          const [{ scrapeUrlToMarkdown }, { extractPreviewMetadata }, { insertAuditPreview }] =
             await Promise.all([
               import("@/lib/server/firecrawl.server"),
               import("@/lib/server/gemini.server"),
-              import("@/integrations/supabase/client.server"),
+              import("@/lib/server/supabaseRest.server"),
             ]);
 
           const scraped = await scrapeUrlToMarkdown(rawUrl);
@@ -64,26 +64,22 @@ export const Route = createFileRoute("/api/scrape")({
           let persisted = false;
 
           try {
-            const { data, error } = await supabaseAdmin
-              .from("audits")
-              .insert({
-                id: auditId,
-                wallet_address: body.walletAddress ?? null,
-                target_url: rawUrl,
-                program_title: metadata.program_title,
-                scraped_markdown: scraped.markdown,
-                preview_summary: previewSummary,
-                status: "preview",
-                amount_usdc: 0.1,
-              })
-              .select("id")
-              .single();
+            const inserted = await insertAuditPreview({
+              id: auditId,
+              wallet_address: body.walletAddress ?? null,
+              target_url: rawUrl,
+              program_title: metadata.program_title,
+              scraped_markdown: scraped.markdown,
+              preview_summary: previewSummary,
+              status: "preview",
+              amount_usdc: 0.1,
+            });
 
-            if (!error && data?.id) {
-              auditId = data.id;
+            if (!inserted.error && inserted.id) {
+              auditId = inserted.id;
               persisted = true;
-            } else if (error) {
-              console.warn("[/api/scrape] Supabase insert warning:", error.message);
+            } else if (inserted.error) {
+              console.warn("[/api/scrape] Supabase insert warning:", inserted.error);
             }
           } catch (dbErr) {
             console.warn(

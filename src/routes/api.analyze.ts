@@ -86,13 +86,13 @@ export const Route = createFileRoute("/api/analyze")({
             { verifyPollarReceipt },
             { runComplianceAudit },
             { scrapeUrlToMarkdown },
-            { supabaseAdmin },
+            { getAuditById, updateAuditVerified },
           ] = await Promise.all([
             import("@/lib/server/solana.server"),
             import("@/lib/server/pollar.server"),
             import("@/lib/server/gemini.server"),
             import("@/lib/server/firecrawl.server"),
-            import("@/integrations/supabase/client.server"),
+            import("@/lib/server/supabaseRest.server"),
           ]);
 
           // 1. Verify payment on-chain (Solana Devnet) or via Pollar
@@ -125,17 +125,13 @@ export const Route = createFileRoute("/api/analyze")({
           let existingPreview = body.preview;
 
           try {
-            const { data: row, error: fetchErr } = await supabaseAdmin
-              .from("audits")
-              .select("*")
-              .eq("id", auditId)
-              .maybeSingle();
+            const { data: row, error: fetchErr } = await getAuditById(auditId);
 
             if (!fetchErr && row) {
               targetUrl = row.target_url || targetUrl;
               scrapedMarkdown = row.scraped_markdown || "";
               programTitle = row.program_title || programTitle;
-              const summary = row.preview_summary as Record<string, unknown> | null;
+              const summary = row.preview_summary;
               if (summary && !existingPreview) {
                 existingPreview = {
                   program: programTitle,
@@ -189,22 +185,19 @@ export const Route = createFileRoute("/api/analyze")({
 
           // 6. Update Supabase audits row to status: 'verified'
           try {
-            const { error: updateErr } = await supabaseAdmin
-              .from("audits")
-              .update({
-                wallet_address: body.walletAddress ?? null,
-                payment_tx_signature: resolvedPaymentRef,
-                payment_provider: paymentProvider,
-                amount_usdc: verifiedAmount,
-                audit_report: verdict as unknown as import("@/integrations/supabase/types").Json,
-                report_sha256: reportSha256,
-                memo_tx_signature: memoResult.memoTxSignature,
-                status: "verified",
-              })
-              .eq("id", auditId);
+            const { error: updateErr } = await updateAuditVerified(auditId, {
+              wallet_address: body.walletAddress ?? null,
+              payment_tx_signature: resolvedPaymentRef,
+              payment_provider: paymentProvider,
+              amount_usdc: verifiedAmount,
+              audit_report: verdict,
+              report_sha256: reportSha256,
+              memo_tx_signature: memoResult.memoTxSignature,
+              status: "verified",
+            });
 
             if (updateErr) {
-              console.warn("[/api/analyze] Supabase update warning:", updateErr.message);
+              console.warn("[/api/analyze] Supabase update warning:", updateErr);
             }
           } catch (dbErr) {
             console.warn("[/api/analyze] Supabase update error:", dbErr);
