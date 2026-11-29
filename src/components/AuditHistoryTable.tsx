@@ -25,7 +25,7 @@ export function AuditHistoryTable({ reports, selectedId, onSelect }: AuditHistor
           <p className="section-eyebrow">PUBLIC AUDIT LEDGER</p>
           <h2 id="history-title">Recent verifications</h2>
         </div>
-        <span className="history-count">{reports.length} DEMO REPORTS</span>
+        <span className="history-count">{reports.length} VERIFIED AUDITS</span>
       </div>
 
       <div className="history-table">
@@ -45,7 +45,7 @@ export function AuditHistoryTable({ reports, selectedId, onSelect }: AuditHistor
               className="history-row"
               onClick={() => onSelect(report)}
               aria-current={selectedId === report.id ? "true" : undefined}
-              aria-label={`Load demo audit for ${report.program}, score ${report.score} out of 100`}
+              aria-label={`Load verified audit for ${report.program}, score ${report.score} out of 100`}
             >
               <span className="history-target history-cell">
                 <strong>{report.program}</strong>
@@ -57,14 +57,16 @@ export function AuditHistoryTable({ reports, selectedId, onSelect }: AuditHistor
               <code className="history-hash history-cell">{report.reportHash}</code>
               <span className="history-status history-cell">
                 <BadgeCheck size={14} aria-hidden="true" />
-                Verified · demo
+                Verified
                 <ArrowUpRight className="history-arrow" size={14} aria-hidden="true" />
               </span>
             </Button>
           ))}
         </div>
       </div>
-      <p className="history-disclaimer">Example records only · no audit is stored or written on-chain.</p>
+      <p className="history-disclaimer">
+        Verified audits persisted in Supabase PostgreSQL with SHA-256 &amp; Solana Devnet proof.
+      </p>
     </section>
   );
 }

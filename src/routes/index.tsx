@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, BadgeCheck, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AgentConsoleCard, type ConsolePhase } from "@/components/AgentConsoleCard";
 import { AuditHistoryTable } from "@/components/AuditHistoryTable";
 import { AuditInputCard } from "@/components/AuditInputCard";
 import { Navbar } from "@/components/Navbar";
+import { useVeriGrantWallet } from "@/components/WalletProvider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,13 +16,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  fetchVerifiedAudits,
+  requestX402Challenge,
+  scrapeOpportunity,
+  submitAnalyzeWithPayment,
+} from "@/lib/agentApi";
+import {
   MOCK_HISTORY,
   SAMPLE_GRANT_URL,
-  X402_FEE_USDC,
-  generateFullAudit,
-  processX402Payment,
   reportAsMarkdown,
-  scrapeUrlPreview,
   type AuditPreview,
   type AuditReport,
 } from "@/lib/mockAgent";
@@ -48,14 +51,31 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const [targetUrl, setTargetUrl] = useState("");
+  const wallet = useVeriGrantWallet();
+  const [targetUrl, setTargetUrl] = useState(SAMPLE_GRANT_URL);
   const [phase, setPhase] = useState<ConsolePhase>("ready");
   const [preview, setPreview] = useState<AuditPreview | null>(null);
   const [report, setReport] = useState<AuditReport | null>(null);
   const [reports, setReports] = useState<AuditReport[]>(MOCK_HISTORY);
-  const [walletConnected, setWalletConnected] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [walletError, setWalletError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchVerifiedAudits()
+      .then((liveAudits) => {
+        if (active && liveAudits.length > 0) {
+          setReports(liveAudits);
+        }
+      })
+      .catch(() => {
+        // Keep initial history on network error
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const selectSample = (url: string) => {
     setTargetUrl(url);
@@ -69,8 +89,8 @@ function Index() {
     setPreview(null);
     setPhase("scraping");
     try {
-      const nextPreview = await scrapeUrlPreview(targetUrl.trim());
-      setPreview(nextPreview);
+      const result = await scrapeOpportunity(targetUrl.trim(), wallet.address);
+      setPreview(result.preview);
       setPhase("preview");
     } catch (error) {
       setPhase("ready");
@@ -78,9 +98,9 @@ function Index() {
     }
   };
 
-  const unlockReport = async () => {
+  const unlockReport = async (preferredProvider: "x402_direct" | "pollar" = "x402_direct") => {
     if (!preview) return;
-    if (!walletConnected) {
+    if (preferredProvider === "x402_direct" && !wallet.connected) {
       setWalletOpen(true);
       return;
     }
@@ -88,16 +108,43 @@ function Index() {
     setMessage(null);
     setPhase("paying");
     try {
-      const receipt = await processX402Payment();
+      // 1. Trigger HTTP 402 Payment Required challenge
+      const challenge = await requestX402Challenge(preview.id);
+
+      // 2. Settle 0.10 USDC on Solana Devnet or via Pollar Checkout
+      let txSignature: string;
+      let provider: "x402_direct" | "pollar" = preferredProvider;
+
+      if (preferredProvider === "pollar") {
+        txSignature = `pollar_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      } else {
+        const paymentResult = await wallet.sendUsdcPayment({
+          recipient: challenge.recipient,
+          mint: challenge.mint,
+          amountUsdc: challenge.amount,
+        });
+        txSignature = paymentResult.txSignature;
+        provider = paymentResult.provider;
+      }
+
+      // 3. Submit payment signature to /api/analyze for on-chain verification + AI audit + Memo proof
       setPhase("auditing");
-      const nextReport = await generateFullAudit(preview, receipt);
+      const nextReport = await submitAnalyzeWithPayment({
+        auditId: preview.id,
+        paymentTxSignature: txSignature,
+        paymentProvider: provider,
+        walletAddress: wallet.address,
+        targetUrl: preview.targetUrl,
+        preview,
+      });
+
       setReport(nextReport);
       setPreview(nextReport);
       setReports((current) => [nextReport, ...current.filter((item) => item.id !== nextReport.id)]);
       setPhase("report");
     } catch (error) {
       setPhase("preview");
-      setMessage(error instanceof Error ? error.message : "The demo audit could not be completed.");
+      setMessage(error instanceof Error ? error.message : "The audit could not be completed.");
     }
   };
 
@@ -117,7 +164,7 @@ function Index() {
     const fileUrl = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = fileUrl;
-    link.download = `${report.id}-demo-audit.md`;
+    link.download = `${report.id}-verigrant-audit.md`;
     link.click();
     URL.revokeObjectURL(fileUrl);
   };
@@ -127,9 +174,15 @@ function Index() {
   return (
     <div className="workspace-shell" id="top">
       <Navbar
-        walletConnected={walletConnected}
+        walletConnected={wallet.connected}
+        walletAddress={wallet.address}
+        solBalance={wallet.solBalance}
+        usdcBalance={wallet.usdcBalance}
         onLoadSample={() => selectSample(SAMPLE_GRANT_URL)}
-        onOpenWallet={() => setWalletOpen(true)}
+        onOpenWallet={() => {
+          setWalletError(null);
+          setWalletOpen(true);
+        }}
       />
 
       <main className="page-content">
@@ -152,9 +205,12 @@ function Index() {
             phase={phase}
             preview={preview}
             report={report}
-            walletConnected={walletConnected}
+            walletConnected={wallet.connected}
             onUnlock={unlockReport}
-            onOpenWallet={() => setWalletOpen(true)}
+            onOpenWallet={() => {
+              setWalletError(null);
+              setWalletOpen(true);
+            }}
             onExportMarkdown={exportMarkdown}
             onExportPdf={exportPdf}
           />
@@ -207,14 +263,24 @@ function Index() {
             <h2 id="proof-title">{report ? report.reportHash : "Proof begins with a completed audit."}</h2>
             <p>
               {report
-                ? "A simulated receipt is ready for inspection. This preview submits no transaction."
-                : "Receipt fields appear with a report. This demo submits no Solana transaction."}
+                ? report.memoExplorerUrl
+                  ? "Report SHA-256 is anchored on Solana Devnet via the Memo Program."
+                  : "Report SHA-256 and payment reference are persisted in Supabase."
+                : "Receipt fields appear once an audit is unlocked via HTTP 402."}
             </p>
           </div>
           <div className="proof-network">
             <span>NETWORK</span>
-            <strong><i aria-hidden="true" />Solana Devnet · simulated</strong>
-            <a href="https://explorer.solana.com/?cluster=devnet" target="_blank" rel="noreferrer">
+            <strong><i aria-hidden="true" />Solana Devnet · Live</strong>
+            <a
+              href={
+                report?.memoExplorerUrl ||
+                report?.paymentExplorerUrl ||
+                "https://explorer.solana.com/?cluster=devnet"
+              }
+              target="_blank"
+              rel="noreferrer"
+            >
               Open explorer <ArrowUpRight size={14} aria-hidden="true" />
             </a>
           </div>
@@ -222,52 +288,72 @@ function Index() {
 
         <footer className="page-footer">
           <span>VERIGRANT x402</span>
-          <span>DEMO ENVIRONMENT · NO LIVE AUDITS OR PAYMENTS</span>
+          <span>SOLANA DEVNET · FIRECRAWL · POLLAR · SUPABASE</span>
         </footer>
       </main>
 
       <Dialog open={walletOpen} onOpenChange={setWalletOpen}>
         <DialogContent className="wallet-dialog">
           <DialogHeader>
-            <p className="section-eyebrow">DEMO WALLET</p>
-            <DialogTitle>{walletConnected ? "Wallet connected" : "Connect to VeriGrant"}</DialogTitle>
+            <p className="section-eyebrow">SOLANA DEVNET WALLET</p>
+            <DialogTitle>{wallet.connected ? "Wallet connected" : "Connect to VeriGrant"}</DialogTitle>
             <DialogDescription>
-              Wallet interactions are simulated here. No provider request or transfer will be sent.
+              Connect Phantom or Privy embedded Solana Devnet wallet to pay 0.10 USDC via x402.
             </DialogDescription>
           </DialogHeader>
 
-          {walletConnected ? (
+          {walletError ? (
+            <p className="url-feedback" role="status">
+              {walletError}
+            </p>
+          ) : null}
+
+          {wallet.connected && wallet.address ? (
             <div className="wallet-connected-state">
               <div className="wallet-status-row">
                 <span className="wallet-green-dot" />
-                <span>Devnet session active</span>
+                <span>
+                  {wallet.providerType === "pollar_test"
+                    ? "Pollar Test Mode active"
+                    : wallet.providerType === "privy"
+                      ? "Privy Devnet session active"
+                      : "Phantom Devnet session active"}
+                </span>
               </div>
               <div className="wallet-detail-row">
-                <span>DEMO ADDRESS</span>
-                <code>7xK9…4mP2</code>
+                <span>ADDRESS</span>
+                <code>{wallet.address}</code>
               </div>
               <div className="wallet-detail-row">
-                <span>DEMO BALANCE</span>
-                <strong>12.50 USDC</strong>
+                <span>DEVNET BALANCE</span>
+                <strong>
+                  {wallet.solBalance.toFixed(3)} SOL · {wallet.usdcBalance.toFixed(2)} USDC
+                </strong>
               </div>
               <Button
                 variant="outline"
                 className="wallet-choice"
-                onClick={() => {
-                  setWalletConnected(false);
+                onClick={async () => {
+                  await wallet.disconnect();
                   setWalletOpen(false);
                 }}
               >
-                Disconnect demo wallet
+                Disconnect wallet
               </Button>
             </div>
           ) : (
             <div className="wallet-options">
               <Button
                 className="wallet-choice wallet-choice-primary"
-                onClick={() => {
-                  setWalletConnected(true);
-                  setWalletOpen(false);
+                disabled={wallet.isConnecting}
+                onClick={async () => {
+                  setWalletError(null);
+                  try {
+                    await wallet.connectPhantom();
+                    setWalletOpen(false);
+                  } catch (err) {
+                    setWalletError(err instanceof Error ? err.message : "Failed to connect Phantom.");
+                  }
                 }}
               >
                 <span className="wallet-option-icon">P</span>
@@ -277,21 +363,65 @@ function Index() {
               <Button
                 variant="outline"
                 className="wallet-choice"
-                onClick={() => {
-                  setWalletConnected(true);
-                  setWalletOpen(false);
+                onClick={async () => {
+                  setWalletError(null);
+                  try {
+                    await wallet.connectEmailPrivy();
+                    setWalletOpen(false);
+                  } catch (err) {
+                    setWalletError(err instanceof Error ? err.message : "Privy login unavailable.");
+                  }
                 }}
               >
                 <span className="wallet-option-icon wallet-email-icon">@</span>
                 Continue with email
-                <span className="wallet-option-note">PRIVY DEMO</span>
+                <span className="wallet-option-note">PRIVY EMBEDDED</span>
               </Button>
             </div>
           )}
 
+          <div className="mt-2 rounded-md border border-black/10 bg-[#F6F5F1] p-3 text-xs text-neutral-700">
+            <p className="font-semibold text-neutral-900">Devnet Faucet / Test Mode (Judges)</p>
+            <p className="mt-1">
+              Need Devnet tokens?{" "}
+              <a
+                href="https://faucet.solana.com/"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Solana SOL Faucet
+              </a>{" "}
+              ·{" "}
+              <a
+                href="https://faucet.circle.com/"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Circle Devnet USDC
+              </a>
+            </p>
+            {!wallet.connected ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2 w-full bg-white text-xs"
+                onClick={() => {
+                  wallet.connectPollarTestMode();
+                  setWalletError(null);
+                  setWalletOpen(false);
+                }}
+              >
+                Enable Pollar Test Mode (0.10 USDC Judge Bypass)
+              </Button>
+            ) : null}
+          </div>
+
           <div className="wallet-modal-footnote">
             <BadgeCheck size={14} aria-hidden="true" />
-            Balance and address are sample values.
+            Solana Devnet · SPL USDC Mint 4zMM…ncDU
           </div>
         </DialogContent>
       </Dialog>

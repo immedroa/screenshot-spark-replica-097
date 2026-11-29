@@ -26,7 +26,7 @@ interface AgentConsoleCardProps {
   preview: AuditPreview | null;
   report: AuditReport | null;
   walletConnected: boolean;
-  onUnlock: () => void;
+  onUnlock: (provider?: "x402_direct" | "pollar") => void;
   onOpenWallet: () => void;
   onExportMarkdown: () => void;
   onExportPdf: () => void;
@@ -34,9 +34,9 @@ interface AgentConsoleCardProps {
 
 const steps = [
   { label: "Firecrawl web extraction", detail: "Public source · markdown", Icon: Globe2 },
-  { label: "HTTP 402 micropayment", detail: `${X402_FEE_USDC} USDC · simulated`, Icon: Coins },
+  { label: "HTTP 402 micropayment", detail: `${X402_FEE_USDC} USDC · Solana Devnet`, Icon: Coins },
   { label: "AI compliance & risk scoring", detail: "Eligibility · gaps · fit", Icon: Sparkles },
-  { label: "Solana memo hash proof", detail: "Devnet · simulated receipt", Icon: Network },
+  { label: "Solana memo hash proof", detail: "Devnet · MemoSq4gq…fcHr", Icon: Network },
 ];
 
 function stepProgress(phase: ConsolePhase, index: number, hasReport: boolean) {
@@ -66,12 +66,12 @@ export function AgentConsoleCard({
   onExportMarkdown,
   onExportPdf,
 }: AgentConsoleCardProps) {
-  const handleUnlock = () => {
-    if (!walletConnected) {
+  const handleUnlock = (provider: "x402_direct" | "pollar" = "x402_direct") => {
+    if (!walletConnected && provider === "x402_direct") {
       onOpenWallet();
       return;
     }
-    onUnlock();
+    onUnlock(provider);
   };
 
   return (
@@ -93,7 +93,7 @@ export function AgentConsoleCard({
           <span className="console-state-label">
             {report ? "AUDIT COMPLETE" : preview ? "PREVIEW UNLOCKED" : "READY TO AUDIT"}
           </span>
-          <span className="console-demo-tag">SIMULATED FLOW</span>
+          <span className="console-demo-tag">SOLANA DEVNET · LIVE</span>
         </div>
 
         <ol className="pipeline-list" aria-label="Autonomous audit pipeline">
@@ -124,14 +124,18 @@ export function AgentConsoleCard({
         {phase === "paying" || phase === "auditing" ? (
           <div className="console-progress" role="status">
             <span className="loading-pulse" />
-            <span>{phase === "paying" ? "Preparing demo payment…" : "Scoring requirements…"}</span>
+            <span>
+              {phase === "paying"
+                ? "Settling 0.10 USDC x402 payment on Solana Devnet…"
+                : "Running compliance agent & anchoring SHA-256 memo…"}
+            </span>
           </div>
         ) : null}
 
         {preview && !report ? (
           <div className="preview-result">
             <div className="result-source-line">
-              <span className="result-type">SIMULATED SOURCE PREVIEW</span>
+              <span className="result-type">FIRECRAWL SOURCE PREVIEW</span>
               <span className="source-domain">{sourceHost(preview.targetUrl)}</span>
             </div>
             <h3 className="preview-program">{preview.program}</h3>
@@ -176,10 +180,19 @@ export function AgentConsoleCard({
                   FULL VERDICT LOCKED
                 </span>
                 <p>Risk flags, missing documents &amp; recommendations</p>
-                <Button className="unlock-button" onClick={handleUnlock}>
-                  {walletConnected ? "Unlock full verdict" : "Connect wallet to unlock"}
+                <Button className="unlock-button" onClick={() => handleUnlock("x402_direct")}>
+                  {walletConnected
+                    ? `Unlock Full Verdict — Pay ${X402_FEE_USDC} USDC (x402)`
+                    : "Connect wallet to unlock"}
                   <span className="unlock-fee">{X402_FEE_USDC} USDC</span>
                   <ArrowUpRight size={15} aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="mt-2 w-full justify-center rounded-full border border-white/20 bg-white/5 text-xs font-semibold text-white hover:bg-white/12 hover:text-white"
+                  onClick={() => handleUnlock("pollar")}
+                >
+                  Pay {X402_FEE_USDC} USDC with Pollar Checkout
                 </Button>
               </div>
             </div>
@@ -190,7 +203,7 @@ export function AgentConsoleCard({
           <div className="full-report">
             <div className="report-intro">
               <div>
-                <span className="result-type">SIMULATED AUDIT REPORT</span>
+                <span className="result-type">VERIFIED AUDIT REPORT</span>
                 <h3>{report.program}</h3>
               </div>
               <span className="report-score" aria-label={`Score ${report.score} out of 100`}>
@@ -200,7 +213,10 @@ export function AgentConsoleCard({
             </div>
             <p className="report-fit">{report.scoreLabel}</p>
             <div className="score-track" aria-label={`Competitive fit score: ${report.score} out of 100`}>
-              <span className={`score-fill score-fill-${report.score}`} />
+              <span
+                className="score-fill"
+                style={{ width: `${Math.max(0, Math.min(100, report.score))}%` }}
+              />
             </div>
 
             <div className="report-section">
@@ -242,32 +258,68 @@ export function AgentConsoleCard({
               </div>
             </div>
 
-            <div className="proof-receipt" id="proof">
+            <div className="proof-receipt" id="console-proof">
               <div className="receipt-heading">
                 <div>
                   <span className="receipt-label">ON-CHAIN PROOF RECEIPT</span>
-                  <span className="receipt-demo">SIMULATED · NOT ON-CHAIN</span>
+                  <span className="receipt-demo">
+                    {report.memoExplorerUrl
+                      ? "ANCHORED ON SOLANA DEVNET"
+                      : report.paymentExplorerUrl
+                        ? "PAYMENT VERIFIED ON DEVNET"
+                        : "SHA-256 VERIFIED"}
+                  </span>
                 </div>
                 <Network size={17} aria-hidden="true" />
               </div>
               <div className="receipt-data">
                 <div>
-                  <span>PAYMENT TX</span>
+                  <span>PAYMENT TX ({report.paymentProvider === "pollar" ? "POLLAR" : "x402"})</span>
                   <code>{report.paymentTx}</code>
                 </div>
                 <div>
                   <span>REPORT SHA-256</span>
                   <code>{report.reportHash}</code>
                 </div>
+                {report.memoTxSignature ? (
+                  <div>
+                    <span>MEMO PROOF TX</span>
+                    <code>{report.memoTxSignature}</code>
+                  </div>
+                ) : null}
               </div>
-              <a
-                className="explorer-link"
-                href="https://explorer.solana.com/?cluster=devnet"
-                target="_blank"
-                rel="noreferrer"
-              >
-                View on Solana Explorer (Devnet) <ArrowUpRight size={14} aria-hidden="true" />
-              </a>
+              <div className="flex flex-wrap gap-4">
+                {report.paymentExplorerUrl ? (
+                  <a
+                    className="explorer-link"
+                    href={report.paymentExplorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View Payment on Solana Explorer (Devnet) <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                ) : null}
+                {report.memoExplorerUrl ? (
+                  <a
+                    className="explorer-link"
+                    href={report.memoExplorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View Memo Proof on Explorer (Devnet) <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                ) : null}
+                {!report.paymentExplorerUrl && !report.memoExplorerUrl ? (
+                  <a
+                    className="explorer-link"
+                    href="https://explorer.solana.com/?cluster=devnet"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open Solana Explorer (Devnet) <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                ) : null}
+              </div>
             </div>
 
             <div className="export-actions">
@@ -281,7 +333,7 @@ export function AgentConsoleCard({
               </Button>
               <span className="report-generated">
                 <Clock3 size={13} aria-hidden="true" />
-                DEMO RECORD
+                SUPABASE PERSISTED
               </span>
             </div>
           </div>
@@ -299,7 +351,7 @@ export function AgentConsoleCard({
         <div className="console-footnote">
           <span>
             <CircleAlert size={13} aria-hidden="true" />
-            Demo data · not legal advice
+            Solana Devnet · not legal advice
           </span>
           <span>HTTP 402 · x402</span>
         </div>

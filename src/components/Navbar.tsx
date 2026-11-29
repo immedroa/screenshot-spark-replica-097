@@ -4,8 +4,16 @@ import { Button } from "@/components/ui/button";
 
 interface NavbarProps {
   walletConnected: boolean;
+  walletAddress?: string | null;
+  solBalance?: number;
+  usdcBalance?: number;
   onLoadSample: () => void;
   onOpenWallet: () => void;
+}
+
+function truncateAddress(address: string) {
+  if (address.length <= 10) return address;
+  return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
 const navigation = [
@@ -15,7 +23,14 @@ const navigation = [
   { label: "On-chain proof", href: "#proof" },
 ];
 
-export function Navbar({ walletConnected, onLoadSample, onOpenWallet }: NavbarProps) {
+export function Navbar({
+  walletConnected,
+  walletAddress,
+  solBalance = 0,
+  usdcBalance = 0,
+  onLoadSample,
+  onOpenWallet,
+}: NavbarProps) {
   return (
     <header className="site-header">
       <div className="nav-bar">
@@ -41,7 +56,16 @@ export function Navbar({ walletConnected, onLoadSample, onOpenWallet }: NavbarPr
             <span>Load sample URL</span>
           </Button>
           <Button className="nav-wallet" onClick={onOpenWallet}>
-            {walletConnected ? "7xK9…4mP2 · 12.50 USDC" : "Connect wallet"}
+            {walletConnected && walletAddress ? (
+              <>
+                <span>{truncateAddress(walletAddress)}</span>
+                <span className="hidden sm:inline">
+                  {` · ${solBalance.toFixed(2)} SOL · ${usdcBalance.toFixed(2)} USDC`}
+                </span>
+              </>
+            ) : (
+              "Connect wallet"
+            )}
           </Button>
         </div>
       </div>

@@ -15,4 +15,22 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    envPrefix: ["VITE_", "NEXT_PUBLIC_"],
+    define: {
+      global: "globalThis",
+    },
+    resolve: {
+      alias: {
+        buffer: "buffer/",
+      },
+    },
+    environments: {
+      nitro: {
+        resolve: {
+          conditions: ["workerd", "worker", "browser", "module", "import", "default"],
+        },
+      },
+    },
+  },
 });

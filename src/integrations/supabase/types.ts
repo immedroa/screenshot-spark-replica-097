@@ -14,7 +14,57 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      audits: {
+        Row: {
+          id: string
+          created_at: string
+          wallet_address: string | null
+          target_url: string
+          program_title: string | null
+          scraped_markdown: string | null
+          preview_summary: Json | null
+          payment_tx_signature: string | null
+          payment_provider: string | null
+          amount_usdc: number
+          audit_report: Json | null
+          report_sha256: string | null
+          memo_tx_signature: string | null
+          status: string
+        }
+        Insert: {
+          id?: string
+          created_at?: string
+          wallet_address?: string | null
+          target_url: string
+          program_title?: string | null
+          scraped_markdown?: string | null
+          preview_summary?: Json | null
+          payment_tx_signature?: string | null
+          payment_provider?: string | null
+          amount_usdc?: number
+          audit_report?: Json | null
+          report_sha256?: string | null
+          memo_tx_signature?: string | null
+          status?: string
+        }
+        Update: {
+          id?: string
+          created_at?: string
+          wallet_address?: string | null
+          target_url?: string
+          program_title?: string | null
+          scraped_markdown?: string | null
+          preview_summary?: Json | null
+          payment_tx_signature?: string | null
+          payment_provider?: string | null
+          amount_usdc?: number
+          audit_report?: Json | null
+          report_sha256?: string | null
+          memo_tx_signature?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
