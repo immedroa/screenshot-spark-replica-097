@@ -1,0 +1,3 @@
+- [ ] Build the VeriGrant workspace and responsive design system.
+- [ ] Implement simulated scrape, wallet, payment, audit report, history, and export interactions.
+- [ ] Add route metadata and fee coverage; verify the preview and resolve build issues.

@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+- Keep demo provider and payment behavior behind typed async interfaces in `src/lib/mockAgent.ts` so UI state can later swap to real providers without coupling presentation to integrations.
